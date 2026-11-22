@@ -76,6 +76,12 @@ function toLocalDateStr(d: Date = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+// 입금완료 탭 날짜: 표의 입금일시 칸과 같은 값(depositedAt 먼저, 없으면 depositDate)
+function depositDayOf(e: { depositedAt?: number; depositDate?: string }): string {
+  if (e.depositedAt) return toLocalDateStr(new Date(e.depositedAt));
+  return e.depositDate || '';
+}
+
 function formatCheckDate(ts: number | undefined): string {
   if (!ts) return '';
   const d = new Date(ts);
@@ -4415,7 +4421,9 @@ const App: React.FC = () => {
                       depositCalOpen, setDepositCalOpen,
                       depositCalMonth, setDepositCalMonth,
                       manualEntries.filter(e => depositSubTab === 'before' ? (e.beforeDeposit && !e.afterDeposit) : e.afterDeposit).reduce((acc, e) => {
-                        if (e.date) acc[e.date] = (acc[e.date] || 0) + 1;
+                        // 입금완료 탭은 입금한 날 기준(구매날짜는 구매 탭에서 봄)
+                        const d = depositSubTab === 'before' ? e.date : depositDayOf(e);
+                        if (d) acc[d] = (acc[d] || 0) + 1;
                         return acc;
                       }, {} as Record<string, number>),
                       depositCalBtnRef
@@ -4545,7 +4553,7 @@ const App: React.FC = () => {
                             || String(e.orderNumber || '').toLowerCase().includes(q)
                             || String(e.accountNumber || '').toLowerCase().includes(q);
                         }
-                        return depositAfterDate === 'all' || e.date === depositAfterDate;
+                        return depositAfterDate === 'all' || depositDayOf(e) === depositAfterDate;
                       });
                       afterItems.sort((a, b) => {
                         const aTime = a.depositedAt || 0;
