@@ -1000,6 +1000,48 @@ const App: React.FC = () => {
     });
     setAllBizBeforeDepositEntries(result);
     setAllBizBeforeDepositLoaded(true);
+    loadAccountSuggestions(result);
+  };
+
+  // 입금전 목록 계좌 빈칸: 모든 사업자의 예전 기록에서 이름1이 같은 사람의 계좌를 찾아 제안 (최근 것 먼저)
+  type AccountSuggestion = { account: string; at: number; bizName: string };
+  const [accountSuggestions, setAccountSuggestions] = useState<Record<string, AccountSuggestion[]>>({});
+  const loadAccountSuggestions = async (entries: Array<ManualEntry & { bizId: string; bizName: string }>) => {
+    const names = [...new Set(entries.filter(en => !(en.accountNumber || '').trim()).map(en => (en.name1 || '').trim()).filter(Boolean))];
+    if (names.length === 0) { setAccountSuggestions({}); return; }
+    const chunks: string[][] = [];
+    for (let i = 0; i < names.length; i += 30) chunks.push(names.slice(i, i + 30)); // Firestore 'in'은 30개까지
+    const found: Record<string, Map<string, AccountSuggestion>> = {};
+    await Promise.all(Object.values(allBusinesses).flatMap(biz => chunks.map(async chunk => {
+      try {
+        const snap = await getDocs(query(collection(db, getCol('manualEntries', biz.collectionPrefix)), where('name1', 'in', chunk)));
+        snap.docs.forEach(d => {
+          const data = d.data();
+          const account = String(data.accountNumber ?? '').trim();
+          const name = String(data.name1 ?? '').trim();
+          if (!account || !name) return;
+          const at = Number(data.createdAt) || (data.date ? new Date(data.date).getTime() : 0) || 0;
+          const norm = account.replace(/[\s-]/g, '');
+          const map = found[name] || (found[name] = new Map());
+          const prev = map.get(norm);
+          if (!prev || at > prev.at) map.set(norm, { account, at, bizName: biz.name });
+        });
+      } catch (e) { console.error('[accountSuggestions] load error:', biz.name, e); }
+    })));
+    const result: Record<string, AccountSuggestion[]> = {};
+    Object.entries(found).forEach(([name, map]) => { result[name] = [...map.values()].sort((a, b) => b.at - a.at); });
+    setAccountSuggestions(result);
+  };
+  const fillDepositAccount = async (targets: Array<{ en: ManualEntry & { bizId: string }; account: string }>) => {
+    if (targets.length === 0) return;
+    const batch = writeBatch(db);
+    targets.forEach(({ en, account }) => {
+      const biz = allBusinesses[en.bizId];
+      if (biz) batch.update(doc(db, getCol('manualEntries', biz.collectionPrefix), en.id), { accountNumber: account });
+    });
+    await batch.commit();
+    const byKey = new Map(targets.map(t => [t.en.bizId + '_' + t.en.id, t.account]));
+    setAllBizBeforeDepositEntries(prev => prev.map(e => byKey.has(e.bizId + '_' + e.id) ? { ...e, accountNumber: byKey.get(e.bizId + '_' + e.id)! } : e));
   };
 
   const daysAgoTs = (days: number) => {
@@ -6023,6 +6065,21 @@ const App: React.FC = () => {
                           onClick={copyAllBizBeforeDepositToClipboard}
                           className="px-3 py-1.5 bg-blue-100 text-blue-600 rounded-xl text-xs font-black hover:bg-blue-200"
                         >전체 복사</button>
+                        {(() => {
+                          const targets = allBizBeforeDepositEntries
+                            .filter(en => !(en.accountNumber || '').trim())
+                            .map(en => ({ en, sugs: accountSuggestions[(en.name1 || '').trim()] || [] }))
+                            .filter(t => t.sugs.length === 1)
+                            .map(t => ({ en: t.en, account: t.sugs[0].account }));
+                          if (targets.length === 0) return null;
+                          return (
+                            <button
+                              onClick={() => fillDepositAccount(targets)}
+                              title="예전 계좌가 하나뿐인 사람만 채움 (여러 개면 칸에서 골라 넣기)"
+                              className="px-3 py-1.5 bg-amber-100 text-amber-700 rounded-xl text-xs font-black hover:bg-amber-200"
+                            >빈칸 계좌 채우기 ({targets.length})</button>
+                          );
+                        })()}
                         <button
                           onClick={() => { loadAllBizBeforeDepositEntries(); setSelectedAllDepositIds(new Set()); }}
                           className="px-3 py-1.5 bg-gray-100 text-gray-600 rounded-xl text-xs font-bold hover:bg-gray-200"
@@ -6117,7 +6174,25 @@ const App: React.FC = () => {
                                     <td className="py-1 px-2 font-bold text-gray-800 whitespace-nowrap">{en.name1 || '-'}</td>
                                     <td className="py-1 px-2 text-gray-600 whitespace-nowrap">{en.name2 || '-'}</td>
                                     <td className="py-1 px-2 text-gray-700 whitespace-nowrap">{en.paymentAmount ? en.paymentAmount.toLocaleString() + '원' : '-'}</td>
-                                    <td className="py-1 px-2 text-blue-600 whitespace-nowrap">{en.accountNumber || '-'}</td>
+                                    <td className="py-1 px-2 text-blue-600 whitespace-nowrap" onClick={e => { if (!en.accountNumber) e.stopPropagation(); }}>
+                                      {en.accountNumber ? en.accountNumber : (() => {
+                                        const sugs = accountSuggestions[(en.name1 || '').trim()] || [];
+                                        if (sugs.length === 0) return '-';
+                                        return (
+                                          <div className="flex flex-col items-start gap-0.5">
+                                            {sugs.length > 1 && <span className="text-[10px] font-black text-amber-600">계좌 {sugs.length}개 · 골라 넣기</span>}
+                                            {sugs.map(s => (
+                                              <button
+                                                key={s.account}
+                                                onClick={() => fillDepositAccount([{ en, account: s.account }])}
+                                                title={`${s.bizName} ${s.at ? new Date(s.at).toLocaleDateString('ko-KR') : ''} 기록 · 눌러서 넣기`}
+                                                className="px-1.5 py-0.5 rounded-md border border-dashed border-blue-300 text-blue-400 hover:bg-blue-100 hover:text-blue-700 text-left"
+                                              >↳ {s.account}</button>
+                                            ))}
+                                          </div>
+                                        );
+                                      })()}
+                                    </td>
                                   </tr>
                                 );
                                 if ((idx + 1) % 15 === 0 || idx === sortedBeforeDeposit.length - 1 || sortedBeforeDeposit[idx + 1]?.bizId !== en.bizId) {
