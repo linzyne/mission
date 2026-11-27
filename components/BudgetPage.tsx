@@ -163,7 +163,7 @@ const BudgetPage: React.FC<{
   onNew: () => void;
   onEdit: (b: BudgetBundle) => void;
   onDelete: (b: BudgetBundle) => void;
-}> = ({ bundles, salesDaily, manualEntries, onNew, onEdit, onDelete }) => {
+}> = ({ bundles, productPrices, salesDaily, manualEntries, onNew, onEdit, onDelete }) => {
   const [filter, setFilter] = useState<'active' | 'done'>('active');
   const [open, setOpen] = useState<string | null>(null);
   const today = dateStr(new Date());
@@ -182,19 +182,22 @@ const BudgetPage: React.FC<{
       const v = get(`${s.date}|${norm(s.product)}`);
       v.hp += -(s.housePurchase || 0);
       v.slot += -(s.solution || 0);
-      // 업무일지 올리기 전(가구매비만 자동으로 생긴 줄)은 순익 없음
-      const uploaded = (s.quantity || 0) !== 0 || (s.totalMargin || 0) !== 0 || (s.adCost || 0) !== 0;
-      if (uploaded) v.profit = (v.profit || 0) + (s.totalMargin || 0) + (s.adCost || 0) + (s.housePurchase || 0) + (s.solution || 0) + (s.refund || 0);
+      // 품목별판매 순수익과 같은 셈. 판매 없이 가구매·슬롯·환불만 있는 날도 빼야 함 (기록이 아예 없는 날만 '업로드 전')
+      v.profit = (v.profit || 0) + (s.totalMargin || 0) + (s.adCost || 0) + (s.housePurchase || 0) + (s.solution || 0) + (s.refund || 0);
     }
     return m;
   }, [manualEntries, salesDaily]);
 
+  // 품목 탭에서 이름을 바꿔도 끊기지 않게 품목 id로 지금 이름을 찾음
+  const nameOf = (b: BudgetBundle) => productPrices.find(p => p.id === b.productId)?.name || b.productName;
+
   const calc = (b: BudgetBundle) => {
+    const name = nameOf(b);
     const end = bundleEnd(b);
     const last = end < today ? end : today;
     const rows: DayRow[] = [];
     for (let dt = b.startDate; dt <= last; dt = addDays(dt, 1)) {
-      const v = byKey.get(`${dt}|${norm(b.productName)}`);
+      const v = byKey.get(`${dt}|${norm(name)}`);
       rows.push({ date: dt, binbak: v?.binbak || 0, silbae: v?.silbae || 0, hp: v?.hp || 0, slot: v?.slot || 0, profit: v?.profit ?? null });
     }
     const planned = bundlePlanned(b);
@@ -203,7 +206,7 @@ const BudgetPage: React.FC<{
     const spent = spentHp + spentSlot;
     const profit = rows.reduce((s, r) => s + (r.profit || 0), 0);
     const dayNo = today < b.startDate ? 0 : Math.min(b.days, rows.length);
-    return { end, rows, planned, spent, spentHp, spentSlot, profit, dayNo, done: end < today };
+    return { name, end, rows, planned, spent, spentHp, spentSlot, profit, dayNo, done: end < today };
   };
 
   const list = bundles
@@ -241,7 +244,7 @@ const BudgetPage: React.FC<{
                 <button onClick={() => setOpen(isOpen ? null : b.id)} className="w-full text-left p-4">
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <span className="font-black text-gray-900">{b.productName}</span>
+                      <span className="font-black text-gray-900">{c.name}</span>
                       <span className="ml-2 text-[11px] font-bold text-gray-400">
                         {md(b.startDate)}~{md(c.end)} · {c.dayNo}/{b.days}일 · 빈박 {b.binbakPerDay}{b.silbaePerDay ? ` 실배 ${b.silbaePerDay}` : ''}/일
                       </span>
