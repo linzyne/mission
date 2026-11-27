@@ -6,11 +6,6 @@ import { BudgetBundle, HpFormula, ManualEntry, ProductPrice, SalesDailyEntry } f
 const norm = (s: string | undefined | null) =>
   (s || '').normalize('NFC').replace(/[​-‍﻿]/g, '').trim().replace(/\s+/g, ' ');
 const won = (n: number) => `${Math.round(n).toLocaleString()}원`;
-const man = (n: number) => {
-  const v = Math.round(n);
-  if (Math.abs(v) < 10000) return `${v.toLocaleString()}원`;
-  return `${(Math.round(v / 1000) / 10).toLocaleString()}만`;
-};
 const dateStr = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const addDays = (s: string, n: number) => { const [y, m, d] = s.split('-').map(Number); return dateStr(new Date(y, m - 1, d + n)); };
 const md = (s: string) => `${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))}`;
@@ -255,10 +250,10 @@ const BudgetPage: React.FC<{
                     <span className="text-gray-300 text-xs">{isOpen ? '▲' : '▼'}</span>
                   </div>
                   <div className="grid grid-cols-4 gap-2 mt-3">
-                    <div><div className="text-[10px] font-bold text-gray-400">예정 예산</div><div className="text-sm font-black text-gray-800">{man(c.planned)}</div></div>
-                    <div><div className="text-[10px] font-bold text-gray-400" title={`가구매비 ${won(c.spentHp)} + 슬롯 ${won(c.spentSlot)}`}>실제 비용</div><div className="text-sm font-black text-gray-800">{man(c.spent)}</div></div>
-                    <div><div className="text-[10px] font-bold text-gray-400">남은 예산</div><div className={`text-sm font-black ${left < 0 ? 'text-red-500' : 'text-gray-800'}`}>{man(left)}</div></div>
-                    <div><div className="text-[10px] font-bold text-gray-400">총 순익</div><div className={`text-sm font-black ${c.profit >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>{c.profit >= 0 ? '+' : ''}{man(c.profit)}</div></div>
+                    <div><div className="text-[10px] font-bold text-gray-400">예정 예산</div><div className="text-sm font-black text-gray-800">{won(c.planned)}</div></div>
+                    <div><div className="text-[10px] font-bold text-gray-400" title={`가구매비 ${won(c.spentHp)} + 슬롯 ${won(c.spentSlot)}`}>실제 비용</div><div className="text-sm font-black text-gray-800">{won(c.spent)}</div></div>
+                    <div><div className="text-[10px] font-bold text-gray-400">남은 예산</div><div className={`text-sm font-black ${left < 0 ? 'text-red-500' : 'text-gray-800'}`}>{won(left)}</div></div>
+                    <div><div className="text-[10px] font-bold text-gray-400">총 순익</div><div className={`text-sm font-black ${c.profit >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>{c.profit >= 0 ? '+' : ''}{won(c.profit)}</div></div>
                   </div>
                   <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden mt-3">
                     <div className={`h-full ${left < 0 ? 'bg-red-400' : 'bg-blue-500'}`} style={{ width: `${pct}%` }} />
