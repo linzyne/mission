@@ -209,8 +209,8 @@ export interface BudgetBundle {
   days: number;
   binbakPerDay: number;
   silbaePerDay: number;
-  binbakUnit: number;    // 개당 빈박 가구매비 (쿠폰 미적용)
-  silbaeUnit: number;    // 개당 실배 가구매비 (쿠폰 미적용)
+  binbakUnit: number;    // 개당 빈박 가구매비 (쿠폰 적용)
+  silbaeUnit: number;    // 개당 실배 가구매비 (쿠폰 적용)
   slotCost?: number;     // 묶음 기간 슬롯 금액 (총액)
   memo?: string;
   createdAt: number;

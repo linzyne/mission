@@ -10,9 +10,9 @@ const dateStr = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padS
 const addDays = (s: string, n: number) => { const [y, m, d] = s.split('-').map(Number); return dateStr(new Date(y, m - 1, d + n)); };
 const md = (s: string) => `${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))}`;
 
-// 쿠폰 없는 가격 기준 개당 가구매비 (품목 탭 가구매비용계산기와 같은 공식)
+// 쿠폰 적용가 기준 개당 가구매비 (구매 탭·품목 탭 가구매비용계산기와 같은 공식)
 export const unitCosts = (pp: ProductPrice, f: HpFormula) => {
-  const sell = pp.sellingPriceNoCoupon || pp.priceNoCoupon || pp.sellingPrice || pp.price || 0;
+  const sell = pp.sellingPrice || pp.price || 0;
   const sup = pp.supplyPrice || (sell - 1000);
   if (sell <= 0) return { binbak: 0, silbae: 0 };
   return {
@@ -114,7 +114,7 @@ export const BudgetBundleModal: React.FC<{
               <input type="number" min={0} value={d.silbaePerDay} onChange={set('silbaePerDay')} placeholder="0" className={inputCls} />
               <input type="number" min={0} value={d.silbaeUnit} onChange={set('silbaeUnit')} className={inputCls} />
             </div>
-            <p className="text-[10px] text-gray-400 font-bold">개당 가구매비는 품목 탭 쿠폰 미적용 단가예요. 만든 뒤엔 고정돼요.</p>
+            <p className="text-[10px] text-gray-400 font-bold">개당 가구매비는 품목 탭 쿠폰 적용 단가예요. 만든 뒤엔 고정돼요.</p>
             <div className="grid grid-cols-[40px_1fr] gap-2 items-center pt-1">
               <span className="text-xs font-black text-purple-500">슬롯</span>
               <input type="number" min={0} value={d.slotCost} onChange={set('slotCost')} placeholder="기간 전체 슬롯 금액" className={inputCls} />
