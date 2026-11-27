@@ -27,10 +27,12 @@ export const unitCosts = (pp: ProductPrice, f: HpFormula) => {
 };
 
 export const bundleEnd = (b: Pick<BudgetBundle, 'startDate' | 'days'>) => addDays(b.startDate, Math.max(1, b.days) - 1);
-export const bundlePlanned = (b: Pick<BudgetBundle, 'days' | 'binbakPerDay' | 'silbaePerDay' | 'binbakUnit' | 'silbaeUnit'>) =>
+export const bundleHpPlanned = (b: Pick<BudgetBundle, 'days' | 'binbakPerDay' | 'silbaePerDay' | 'binbakUnit' | 'silbaeUnit'>) =>
   (b.binbakPerDay * b.binbakUnit + b.silbaePerDay * b.silbaeUnit) * b.days;
+export const bundlePlanned = (b: Pick<BudgetBundle, 'days' | 'binbakPerDay' | 'silbaePerDay' | 'binbakUnit' | 'silbaeUnit' | 'slotCost'>) =>
+  bundleHpPlanned(b) + (b.slotCost || 0);
 
-type Draft = { startDate: string; days: string; binbakPerDay: string; silbaePerDay: string; binbakUnit: string; silbaeUnit: string; memo: string };
+type Draft = { startDate: string; days: string; binbakPerDay: string; silbaePerDay: string; binbakUnit: string; silbaeUnit: string; slotCost: string; memo: string };
 
 // ===== 예산 묶음 만들기/고치기 창 =====
 export const BudgetBundleModal: React.FC<{
@@ -46,15 +48,15 @@ export const BudgetBundleModal: React.FC<{
   const u = pp ? unitCosts(pp, hpFormula) : { binbak: 0, silbae: 0 };
   const [d, setD] = useState<Draft>(() => bundle ? {
     startDate: bundle.startDate, days: String(bundle.days), binbakPerDay: String(bundle.binbakPerDay), silbaePerDay: String(bundle.silbaePerDay),
-    binbakUnit: String(bundle.binbakUnit), silbaeUnit: String(bundle.silbaeUnit), memo: bundle.memo || '',
+    binbakUnit: String(bundle.binbakUnit), silbaeUnit: String(bundle.silbaeUnit), slotCost: bundle.slotCost ? String(bundle.slotCost) : '', memo: bundle.memo || '',
   } : {
-    startDate: dateStr(new Date()), days: '14', binbakPerDay: '', silbaePerDay: '', binbakUnit: String(u.binbak || ''), silbaeUnit: String(u.silbae || ''), memo: '',
+    startDate: dateStr(new Date()), days: '14', binbakPerDay: '', silbaePerDay: '', binbakUnit: String(u.binbak || ''), silbaeUnit: String(u.silbae || ''), slotCost: '', memo: '',
   });
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
   const set = (k: keyof Draft) => (e: React.ChangeEvent<HTMLInputElement>) => { setErr(''); setD({ ...d, [k]: e.target.value }); };
   const num = (s: string) => Math.max(0, Math.round(Number(s) || 0));
-  const parsed = { days: num(d.days), binbakPerDay: num(d.binbakPerDay), silbaePerDay: num(d.silbaePerDay), binbakUnit: num(d.binbakUnit), silbaeUnit: num(d.silbaeUnit) };
+  const parsed = { days: num(d.days), binbakPerDay: num(d.binbakPerDay), silbaePerDay: num(d.silbaePerDay), binbakUnit: num(d.binbakUnit), silbaeUnit: num(d.silbaeUnit), slotCost: num(d.slotCost) };
   const planned = bundlePlanned(parsed);
   const pickProduct = (id: string) => {
     setProductId(id);
@@ -118,6 +120,10 @@ export const BudgetBundleModal: React.FC<{
               <input type="number" min={0} value={d.silbaeUnit} onChange={set('silbaeUnit')} className={inputCls} />
             </div>
             <p className="text-[10px] text-gray-400 font-bold">개당 가구매비는 품목 탭 쿠폰 미적용 단가예요. 만든 뒤엔 고정돼요.</p>
+            <div className="grid grid-cols-[40px_1fr] gap-2 items-center pt-1">
+              <span className="text-xs font-black text-purple-500">슬롯</span>
+              <input type="number" min={0} value={d.slotCost} onChange={set('slotCost')} placeholder="기간 전체 슬롯 금액" className={inputCls} />
+            </div>
           </div>
           <div>
             <label className="block text-[11px] font-bold text-gray-400 mb-1">메모</label>
@@ -127,6 +133,7 @@ export const BudgetBundleModal: React.FC<{
         <div className="border-t pt-3 space-y-1">
           <div className="text-[11px] text-gray-400 font-bold">
             ({parsed.binbakPerDay}×{parsed.binbakUnit.toLocaleString()} + {parsed.silbaePerDay}×{parsed.silbaeUnit.toLocaleString()}) × {parsed.days}일
+            {parsed.slotCost > 0 && <> + 슬롯 {parsed.slotCost.toLocaleString()}</>}
             {parsed.days > 0 && /^\d{4}-\d{2}-\d{2}$/.test(d.startDate) && <> · {md(d.startDate)}~{md(bundleEnd({ startDate: d.startDate, days: parsed.days }))}</>}
           </div>
           <div className="flex justify-between items-baseline">
@@ -151,7 +158,7 @@ export const BudgetBundleModal: React.FC<{
 };
 
 // ===== 예산 탭 =====
-type DayRow = { date: string; binbak: number; silbae: number; hp: number; profit: number | null };
+type DayRow = { date: string; binbak: number; silbae: number; hp: number; slot: number; profit: number | null };
 
 const BudgetPage: React.FC<{
   bundles: BudgetBundle[];
@@ -168,8 +175,8 @@ const BudgetPage: React.FC<{
 
   // 품목·날짜별 실제 값 (구매목록의 빈박/실배 개수, 매출의 가구매비·순익)
   const byKey = useMemo(() => {
-    const m = new Map<string, { binbak: number; silbae: number; hp: number; profit: number | null }>();
-    const get = (k: string) => { let v = m.get(k); if (!v) { v = { binbak: 0, silbae: 0, hp: 0, profit: null }; m.set(k, v); } return v; };
+    const m = new Map<string, { binbak: number; silbae: number; hp: number; slot: number; profit: number | null }>();
+    const get = (k: string) => { let v = m.get(k); if (!v) { v = { binbak: 0, silbae: 0, hp: 0, slot: 0, profit: null }; m.set(k, v); } return v; };
     for (const e of manualEntries) {
       if (!e.product || !e.date) continue;
       const v = get(`${e.date}|${norm(e.product)}`);
@@ -179,6 +186,7 @@ const BudgetPage: React.FC<{
       if (!s.product || !s.date) continue;
       const v = get(`${s.date}|${norm(s.product)}`);
       v.hp += -(s.housePurchase || 0);
+      v.slot += -(s.solution || 0);
       // 업무일지 올리기 전(가구매비만 자동으로 생긴 줄)은 순익 없음
       const uploaded = (s.quantity || 0) !== 0 || (s.totalMargin || 0) !== 0 || (s.adCost || 0) !== 0;
       if (uploaded) v.profit = (v.profit || 0) + (s.totalMargin || 0) + (s.adCost || 0) + (s.housePurchase || 0) + (s.solution || 0) + (s.refund || 0);
@@ -192,13 +200,15 @@ const BudgetPage: React.FC<{
     const rows: DayRow[] = [];
     for (let dt = b.startDate; dt <= last; dt = addDays(dt, 1)) {
       const v = byKey.get(`${dt}|${norm(b.productName)}`);
-      rows.push({ date: dt, binbak: v?.binbak || 0, silbae: v?.silbae || 0, hp: v?.hp || 0, profit: v?.profit ?? null });
+      rows.push({ date: dt, binbak: v?.binbak || 0, silbae: v?.silbae || 0, hp: v?.hp || 0, slot: v?.slot || 0, profit: v?.profit ?? null });
     }
     const planned = bundlePlanned(b);
-    const spent = rows.reduce((s, r) => s + r.hp, 0);
+    const spentHp = rows.reduce((s, r) => s + r.hp, 0);
+    const spentSlot = rows.reduce((s, r) => s + r.slot, 0);
+    const spent = spentHp + spentSlot;
     const profit = rows.reduce((s, r) => s + (r.profit || 0), 0);
     const dayNo = today < b.startDate ? 0 : Math.min(b.days, rows.length);
-    return { end, rows, planned, spent, profit, dayNo, done: end < today };
+    return { end, rows, planned, spent, spentHp, spentSlot, profit, dayNo, done: end < today };
   };
 
   const list = bundles
@@ -246,7 +256,7 @@ const BudgetPage: React.FC<{
                   </div>
                   <div className="grid grid-cols-4 gap-2 mt-3">
                     <div><div className="text-[10px] font-bold text-gray-400">예정 예산</div><div className="text-sm font-black text-gray-800">{man(c.planned)}</div></div>
-                    <div><div className="text-[10px] font-bold text-gray-400">실제 가구매비</div><div className="text-sm font-black text-gray-800">{man(c.spent)}</div></div>
+                    <div><div className="text-[10px] font-bold text-gray-400" title={`가구매비 ${won(c.spentHp)} + 슬롯 ${won(c.spentSlot)}`}>실제 비용</div><div className="text-sm font-black text-gray-800">{man(c.spent)}</div></div>
                     <div><div className="text-[10px] font-bold text-gray-400">남은 예산</div><div className={`text-sm font-black ${left < 0 ? 'text-red-500' : 'text-gray-800'}`}>{man(left)}</div></div>
                     <div><div className="text-[10px] font-bold text-gray-400">총 순익</div><div className={`text-sm font-black ${c.profit >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>{c.profit >= 0 ? '+' : ''}{man(c.profit)}</div></div>
                   </div>
@@ -267,6 +277,7 @@ const BudgetPage: React.FC<{
                             <th className="text-right py-1" title="구매 탭에 적힌 그날 가구매 / 계획">빈박</th>
                             <th className="text-right py-1">실배</th>
                             <th className="text-right py-1" title="매출에 기록된 그날 가구매비">가구매비</th>
+                            <th className="text-right py-1" title="매출에 기록된 그날 슬롯">슬롯</th>
                             <th className="text-right py-1" title="업무일지 올리면 기록되는 순익(가구매비 이미 뺀 값)">순익</th>
                             <th className="text-right py-1">누적 순익</th>
                           </tr>
@@ -278,6 +289,7 @@ const BudgetPage: React.FC<{
                               <td className={`py-1.5 text-right ${r.binbak < b.binbakPerDay ? 'text-gray-400' : 'text-gray-800'}`}>{r.binbak}<span className="text-gray-300">/{b.binbakPerDay}</span></td>
                               <td className={`py-1.5 text-right ${r.silbae < b.silbaePerDay ? 'text-gray-400' : 'text-orange-500'}`}>{r.silbae}<span className="text-gray-300">/{b.silbaePerDay}</span></td>
                               <td className="py-1.5 text-right text-gray-700">{r.hp ? won(r.hp) : '-'}</td>
+                              <td className="py-1.5 text-right text-purple-500">{r.slot ? won(r.slot) : '-'}</td>
                               <td className={`py-1.5 text-right ${r.profit == null ? 'text-gray-300' : r.profit >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
                                 {r.profit == null ? '업로드 전' : `${r.profit >= 0 ? '+' : ''}${won(r.profit)}`}
                               </td>
@@ -290,7 +302,8 @@ const BudgetPage: React.FC<{
                             <td className="py-1.5">합계</td>
                             <td className="py-1.5 text-right">{c.rows.reduce((s, r) => s + r.binbak, 0)}</td>
                             <td className="py-1.5 text-right text-orange-500">{c.rows.reduce((s, r) => s + r.silbae, 0)}</td>
-                            <td className="py-1.5 text-right">{won(c.spent)}</td>
+                            <td className="py-1.5 text-right">{won(c.spentHp)}</td>
+                            <td className="py-1.5 text-right text-purple-500">{won(c.spentSlot)}</td>
                             <td className={`py-1.5 text-right ${c.profit >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>{c.profit >= 0 ? '+' : ''}{won(c.profit)}</td>
                             <td />
                           </tr>
@@ -298,7 +311,7 @@ const BudgetPage: React.FC<{
                       </table>
                     )}
                     <div className="flex justify-between items-center mt-3 text-[11px] font-bold text-gray-400">
-                      <span>개당 빈박 {won(b.binbakUnit)} · 실배 {won(b.silbaeUnit)}</span>
+                      <span>개당 빈박 {won(b.binbakUnit)} · 실배 {won(b.silbaeUnit)}{b.slotCost ? ` · 슬롯 예정 ${won(b.slotCost)}` : ''}</span>
                       <span className="flex gap-2">
                         <button onClick={() => onEdit(b)} className="px-3 py-1 rounded-lg bg-gray-100 text-gray-600 hover:bg-gray-200">고치기</button>
                         <button onClick={() => onDelete(b)} className="px-3 py-1 rounded-lg bg-red-50 text-red-500 hover:bg-red-100">삭제</button>
