@@ -74,13 +74,6 @@ function normProductName(s: string | undefined | null): string {
   return (s || '').normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim().replace(/\s+/g, ' ');
 }
 
-// 쿠폰: 줄에서 직접 고른 값이 우선. 안 골랐으면 2026-11월부터는 미적용(쿠폰 안 씀), 그 전 날짜는 예전처럼 적용
-const COUPON_OFF_FROM = '2026-11-01';
-function isCouponOn(e: { couponApplied?: boolean; date?: string }): boolean {
-  if (e.couponApplied === true || e.couponApplied === false) return e.couponApplied;
-  return (e.date || '') < COUPON_OFF_FROM;
-}
-
 function toLocalDateStr(d: Date = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
@@ -1512,7 +1505,7 @@ const App: React.FC = () => {
     const pp = productPrices.find(p => p.name === product);
     const { baseFee, supplyPriceRate, extraFee, silbaeAddSupply, silbaeRate } = hpFormula;
     const total = entries.reduce((sum, e) => {
-      const isCoupon = isCouponOn(e);
+      const isCoupon = e.couponApplied !== false;
       const sellPrice = isCoupon ? (pp?.sellingPrice || pp?.price || 0) : (pp?.sellingPriceNoCoupon || pp?.priceNoCoupon || pp?.sellingPrice || pp?.price || 0);
       const supPrice = pp?.supplyPrice || (sellPrice - 1000);
       if (sellPrice <= 0) return sum;
@@ -1543,7 +1536,7 @@ const App: React.FC = () => {
           const pp = productPrices.find(p => normProductName(p.name) === sdNorm);
           const { baseFee, supplyPriceRate, extraFee, silbaeAddSupply, silbaeRate } = hpFormula;
           hp = -matchedEntries.reduce((sum, e) => {
-            const isCoupon = isCouponOn(e);
+            const isCoupon = e.couponApplied !== false;
             const sellPrice = isCoupon ? (pp?.sellingPrice || pp?.price || 0) : (pp?.sellingPriceNoCoupon || pp?.priceNoCoupon || pp?.sellingPrice || pp?.price || 0);
             const supPrice = pp?.supplyPrice || (sellPrice - 1000);
             if (sellPrice <= 0) return sum;
@@ -1575,7 +1568,7 @@ const App: React.FC = () => {
         const { baseFee, supplyPriceRate, extraFee, silbaeAddSupply, silbaeRate } = hpFormula;
         const entriesForCombo = manualEntries.filter(e => normProductName(e.product) === pNorm && e.date === date);
         const hp = -entriesForCombo.reduce((sum, e) => {
-          const isCoupon = isCouponOn(e);
+          const isCoupon = e.couponApplied !== false;
           const sellPrice = isCoupon ? (pp?.sellingPrice || pp?.price || 0) : (pp?.sellingPriceNoCoupon || pp?.priceNoCoupon || pp?.sellingPrice || pp?.price || 0);
           const supPrice = pp?.supplyPrice || (sellPrice - 1000);
           if (sellPrice <= 0) return sum;
@@ -2113,7 +2106,7 @@ const App: React.FC = () => {
         if (!entry) return;
         const updates: Partial<ManualEntry> = { product: productName };
         if (matchedPrice) {
-          const isCoupon = isCouponOn(entry);
+          const isCoupon = entry.couponApplied !== false;
           const basePrice = isCoupon ? matchedPrice.price : (matchedPrice.priceNoCoupon || matchedPrice.price);
           let finalPrice = basePrice;
           if ((entry.orderNumber || '').includes('실배')) finalPrice -= 1000;
@@ -2858,7 +2851,7 @@ const App: React.FC = () => {
       const matchedPrice = productPrices.find(p => p.name === productName);
 
       if (matchedPrice) {
-        const isCoupon = field === 'couponApplied' ? (value as boolean) : isCouponOn(entry);
+        const isCoupon = field === 'couponApplied' ? (value as boolean) : entry.couponApplied !== false;
         const basePrice = isCoupon ? matchedPrice.price : (matchedPrice.priceNoCoupon || matchedPrice.price);
         let finalPrice = basePrice;
         const orderNum = field === 'orderNumber' ? value : entry.orderNumber;
@@ -7181,7 +7174,7 @@ const App: React.FC = () => {
                                   <td className="p-0 border border-gray-200 text-center align-middle hidden md:table-cell">
                                     <select
                                       className={`excel-input ${rowColor} cursor-pointer text-[10px]`}
-                                      value={isCouponOn(entry) ? 'Y' : 'N'}
+                                      value={entry.couponApplied === false ? 'N' : 'Y'}
                                       onChange={e => updateManualEntry(entry.id, 'couponApplied', e.target.value === 'Y')}
                                     >
                                       <option value="Y">적용</option>
