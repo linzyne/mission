@@ -74,7 +74,7 @@ export interface ReviewEntry {
   date: string;
 }
 
-export type AdminTab = 'dashboard' | 'manual' | 'deposit' | 'reviewComplete' | 'productPrices' | 'sales' | 'reservationPending';
+export type AdminTab = 'dashboard' | 'manual' | 'deposit' | 'reviewComplete' | 'productPrices' | 'sales' | 'reservationPending' | 'budget';
 
 export interface SalesDailyEntry {
   id: string;
@@ -198,4 +198,19 @@ export interface ExportTemplate {
   color: string;
   chunkSize?: number;
   includeHeader?: boolean;
+}
+
+// 품목별 예산 묶음 (예산 탭). 개당 단가는 만들 때 고정
+export interface BudgetBundle {
+  id: string;
+  productId: string;
+  productName: string;
+  startDate: string;     // YYYY-MM-DD
+  days: number;
+  binbakPerDay: number;
+  silbaePerDay: number;
+  binbakUnit: number;    // 개당 빈박 가구매비 (쿠폰 미적용)
+  silbaeUnit: number;    // 개당 실배 가구매비 (쿠폰 미적용)
+  memo?: string;
+  createdAt: number;
 }

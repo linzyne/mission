@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Product, Submission, AppMode, CustomerView, AppSettings, HpFormula, AdminTab, ManualEntry, ReviewEntry, ProductPrice, SalesDailyEntry, SalesSubTab, BusinessInfo, ExportTemplate, ExportColumn, ExportFieldSource, PlatformConfig } from './types';
+import { Product, Submission, AppMode, CustomerView, AppSettings, HpFormula, AdminTab, ManualEntry, ReviewEntry, ProductPrice, SalesDailyEntry, SalesSubTab, BusinessInfo, BudgetBundle, ExportTemplate, ExportColumn, ExportFieldSource, PlatformConfig } from './types';
 import { verifyImage } from './services/geminiService';
+import BudgetPage, { BudgetBundleModal } from './components/BudgetPage';
 import { db, auth, wingDb } from './services/firebase';
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, User } from 'firebase/auth';
 import { collection, onSnapshot, doc, query, orderBy, deleteField, getDocs, getDoc, where, arrayUnion, runTransaction, setDoc as rawSetDoc, writeBatch as rawWriteBatch } from 'firebase/firestore';
@@ -1328,6 +1329,27 @@ const App: React.FC = () => {
     }, onFbError);
     return () => unsub();
   }, [selectedBiz]);
+
+  // Firestore Sync: 예산 묶음
+  const [budgetBundles, setBudgetBundles] = useState<BudgetBundle[]>([]);
+  useEffect(() => {
+    if (!selectedBiz) { setBudgetBundles([]); return; }
+    const unsub = onSnapshot(query(collection(db, getCol('budgetBundles', colPrefix))), (snap) => {
+      setBudgetBundles(snap.docs.map(d => ({ ...d.data(), id: d.id } as BudgetBundle)));
+    }, onFbError);
+    return () => unsub();
+  }, [selectedBiz]);
+  // 예산 묶음 창: product = 품목 탭에서 누른 품목(새로 만들기), bundle = 고치기
+  const [budgetModal, setBudgetModal] = useState<{ product: ProductPrice | null; bundle: BudgetBundle | null } | null>(null);
+  const saveBudgetBundle = async (data: Omit<BudgetBundle, 'id'>) => {
+    const editing = budgetModal?.bundle;
+    if (editing) await setDoc(doc(db, getCol('budgetBundles', colPrefix), editing.id), data);
+    else { await addDoc(collection(db, getCol('budgetBundles', colPrefix)), data); setAdminTab('budget'); }
+  };
+  const deleteBudgetBundle = async (b: BudgetBundle) => {
+    if (!window.confirm(`${b.productName} 예산 묶음을 지울까요?`)) return;
+    await deleteDoc(doc(db, getCol('budgetBundles', colPrefix), b.id));
+  };
   // monthlyOverhead: 업무일지 비용시트에서 파싱된 공통 경비 (이자 제외, 연동업체 없는 항목)
   // key = "YYYY-MM", value = { 물류비: 15890, 식비: 32434, ... }
   // getDocs(일회성 읽기) + 업로드/삭제 시 in-memory 갱신 → Firestore 읽기 최소화
@@ -4021,6 +4043,17 @@ const App: React.FC = () => {
         </div>
       )}
 
+      {budgetModal && (
+        <BudgetBundleModal
+          product={budgetModal.product}
+          bundle={budgetModal.bundle}
+          productPrices={productPrices}
+          hpFormula={hpFormula}
+          onSave={saveBudgetBundle}
+          onClose={() => setBudgetModal(null)}
+        />
+      )}
+
       {/* Nav */}
       <nav className="border-b sticky top-0 z-50" style={{ backgroundColor: mixWithWhite(currentColor, 0.08), borderColor: hexWithAlpha(currentColor, 0.3) }}>
         <div className="max-w-[1500px] mx-auto px-6 h-16 flex items-center justify-between">
@@ -4142,6 +4175,7 @@ const App: React.FC = () => {
                   { key: 'productPrices', label: '품목', icon: '~', color: 'blue' },
                   { key: 'deposit', label: '입금', icon: '~', color: 'blue' },
                   { key: 'sales', label: '매출', icon: '~', color: 'green' },
+                  { key: 'budget', label: '예산', icon: '~', color: 'green' },
                   { key: 'reservationPending', label: '윙업무', icon: '~', color: 'pink' },
                 ] as { key: typeof adminTab; label: string; icon: string; color: string }[]).map(tab => (
                   <button key={tab.key} onClick={() => setAdminTab(tab.key)}
@@ -5868,7 +5902,14 @@ const App: React.FC = () => {
                                 placeholder="-"
                               />
                             </td>
-                            <td className="py-1 px-3">
+                            <td className="py-1 px-3 whitespace-nowrap">
+                              <button
+                                onClick={() => setBudgetModal({ product: price, bundle: null })}
+                                title="이 품목으로 예산 묶음 만들기 (가구매 단가 자동)"
+                                className="mr-1 px-3 py-1.5 bg-green-50 text-green-600 rounded-lg text-[10px] font-black hover:bg-green-100 transition-all"
+                              >
+                                예산
+                              </button>
                               <button
                                 onClick={async () => {
                                   if (window.confirm("삭제하시겠습니까?")) {
@@ -5890,6 +5931,16 @@ const App: React.FC = () => {
                   </div>
 
                 </section>
+              ) : adminTab === 'budget' ? (
+                <BudgetPage
+                  bundles={budgetBundles}
+                  productPrices={productPrices}
+                  salesDaily={salesDaily}
+                  manualEntries={manualEntries}
+                  onNew={() => setBudgetModal({ product: null, bundle: null })}
+                  onEdit={(b) => setBudgetModal({ product: null, bundle: b })}
+                  onDelete={deleteBudgetBundle}
+                />
               ) : adminTab === 'reservationPending' ? (
                 <div className="space-y-6 animate-in fade-in duration-500">
 

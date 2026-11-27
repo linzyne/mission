@@ -35,7 +35,7 @@ const readState = async (ref: DocumentReference): Promise<DocState> => {
 // 컬렉션 이름 → 화면 이름 (사업자 접두사는 떼고 봄)
 const COL_LABELS: [string, string][] = [
   ['manualEntries', '구매목록'], ['reviewEntries', '후기'], ['salesDaily', '매출'], ['productPrices', '품목'],
-  ['products', '상품'], ['monthlyOverhead', '비용'], ['dailyMemos', '메모'], ['settings', '설정'],
+  ['products', '상품'], ['monthlyOverhead', '비용'], ['dailyMemos', '메모'], ['settings', '설정'], ['budgetBundles', '예산'],
 ];
 const makeLabel = (changes: Change[]) => {
   const cols = new Set(changes.map(c => {
