@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Product, Submission, AppMode, CustomerView, AppSettings, HpFormula, AdminTab, ManualEntry, ReviewEntry, ProductPrice, SalesDailyEntry, SalesSubTab, BusinessInfo, BudgetBundle, ExportTemplate, ExportColumn, ExportFieldSource, PlatformConfig } from './types';
 import { verifyImage } from './services/geminiService';
 import BudgetPage, { BudgetBundleModal } from './components/BudgetPage';
+import CsNoteBox from './components/CsNoteBox';
 import { db, auth, wingDb } from './services/firebase';
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, User } from 'firebase/auth';
 import { collection, onSnapshot, doc, query, orderBy, deleteField, getDocs, getDoc, where, arrayUnion, runTransaction, setDoc as rawSetDoc, writeBatch as rawWriteBatch } from 'firebase/firestore';
@@ -4110,6 +4111,8 @@ const App: React.FC = () => {
           </div>
         )}
       </nav>
+
+      {mode === 'admin' && isAdminAuthenticated && authUser && <CsNoteBox settingsCol={tenantSettingsCol} />}
 
       <main className={`${mode === 'admin' && adminTab === 'manual' ? 'max-w-full px-4' : 'max-w-5xl'} mx-auto p-6 md:p-12`}>
         {mode === 'admin' ? (
