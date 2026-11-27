@@ -130,7 +130,13 @@ export const BudgetBundleModal: React.FC<{
             {parsed.days > 0 && /^\d{4}-\d{2}-\d{2}$/.test(d.startDate) && <> · {md(d.startDate)}~{md(bundleEnd({ startDate: d.startDate, days: parsed.days }))}</>}
           </div>
           <div className="flex justify-between items-baseline">
-            <span className="text-sm font-black text-gray-700">예정 예산</span>
+            <span className="text-sm font-black text-gray-700">
+              예정 예산
+              <span className="ml-2 text-xs font-bold text-gray-500">
+                총 {((parsed.binbakPerDay + parsed.silbaePerDay) * parsed.days).toLocaleString()}개
+                <span className="text-gray-400"> (빈박 {(parsed.binbakPerDay * parsed.days).toLocaleString()} · <span className="text-orange-500">실배 {(parsed.silbaePerDay * parsed.days).toLocaleString()}</span>)</span>
+              </span>
+            </span>
             <span className="text-xl font-black text-blue-600">{won(planned)}</span>
           </div>
         </div>
